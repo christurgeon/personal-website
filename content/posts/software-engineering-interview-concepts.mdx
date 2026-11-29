@@ -304,7 +304,7 @@ They're everywhere a cheap "no" saves an expensive lookup: LSM-tree reads, check
 
 ### B-trees
 
-B-trees are the other major storage engine family and the structure behind most relational indexes. Data lives in fixed-size pages, traditionally 4 KB (PostgreSQL uses 8 KB, MySQL's InnoDB 16 KB), sized to match how disks read and write blocks. Each page holds many keys and pointers to child pages, so the branching factor is in the hundreds, and the tree stays shallow. Depth grows as O(log n), so it stays tiny: if each page points to about 500 children, four levels reach 500⁴, roughly 62 billion leaf pages. At 4 KB apiece that's around 250 TB, reachable in four page reads.
+B-trees are the other major storage engine family and the structure behind most relational indexes. Data lives in fixed-size pages, traditionally 4 KB (PostgreSQL uses 8 KB, MySQL's InnoDB 16 KB), sized to match how disks read and write blocks. Each page holds many keys and pointers to child pages, so the branching factor is in the hundreds, and the tree stays shallow. Depth grows as O(log n), so it stays tiny: if each page points to about 500 children, four levels reach 500⁴, roughly 62 billion leaf pages. At 4 KB apiece that's around 250 TB, reachable in five page reads, counting the root and the leaf.
 
 Unlike an LSM-tree, a B-tree updates pages in place. A write-ahead log records each change before the page is modified, so a crash mid-update can be repaired on restart.
 
@@ -391,7 +391,7 @@ For operations that aren't naturally idempotent, such as charging a card, use an
 
 ### The outbox pattern
 
-A common bug: a service updates its database and then publishes an event to a queue. If the process crashes between the two, the database changed and nobody heard about it. Publish first and crash, and you announced a change that never happened. There's no transaction that spans a database and a message broker. That's the dual-write problem.
+A common bug: a service updates its database and then publishes an event to a queue. If the process crashes between the two, the database changed and nobody heard about it. Publish first and crash, and you announced a change that never happened. You can't count on a transaction that spans a database and a message broker. That's the dual-write problem.
 
 The outbox pattern moves the event into the database. In the same transaction as the business change, insert a row into an outbox table describing the event. A separate relay reads new outbox rows (by polling, or by tailing the database's change log) and publishes them, marking each one sent. The database transaction guarantees the change and the event exist together; the relay guarantees the event eventually goes out. It can go out more than once, so consumers must be idempotent.
 
@@ -581,9 +581,9 @@ Common ones:
 - Memory: `mmap`, `brk`
 - Networking: `socket`, `connect`, `sendto`, `recvfrom`
 
-A syscall costs far more than a function call because of the mode switch and the kernel's checks, which is why buffered I/O batches many small writes into a few large ones. `strace` shows every syscall a process makes, and it's often the fastest way to see what a stuck program is waiting on.
+A syscall costs far more than a function call because of the mode switch and the kernel's checks, which is why buffered I/O batches many small writes into a few large ones. `strace` shows the syscalls a process makes, and it's often the fastest way to see what a stuck program is waiting on.
 
-**Interview angle:** know that a syscall is the only door into the kernel, and why crossing it is expensive.
+**Interview angle:** know that a syscall is a program's main door into the kernel, and why crossing it is expensive.
 
 ### File descriptors vs file descriptions
 
@@ -600,7 +600,7 @@ A filesystem keeps a table of inodes (index nodes), one per file. An inode holds
 - **Where the data is:** pointers to the data blocks, plus the file's size and how many blocks it uses
 - **What it is:** the file type (regular file, directory, symlink, device)
 - **Who can touch it:** owner, group, and permission bits
-- **When it changed:** `mtime` for content, `ctime` for metadata, `atime` for the last read
+- **When it changed:** `mtime` for content, `ctime` for content or metadata, `atime` for the last read
 - **How many names it has:** the hard link count
 
 Names live in directories, which are just lists of name-to-inode-number entries. That's why hard links work: two names in the directory tree pointing to one inode. The file's data is freed only when the link count drops to zero and no process still has it open.
