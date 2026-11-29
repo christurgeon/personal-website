@@ -156,6 +156,8 @@ When it isn't, use the database as the coordinator. Keep a version number in a o
 
 For faster propagation on Postgres, `LISTEN`/`NOTIFY` tells every connected server the moment a write commits. A disconnected server misses those notifications, so keep the version poll as the backstop.
 
+Reloading everything stops working once the dataset is too big to reload or changes often enough that every write sets off a reload. Then you invalidate per key: writes publish the changed keys on a broadcast channel (CDC off the WAL, a Kafka topic, or SNS fanout), and each server drops or refreshes just those keys. Keep a TTL or the version check running underneath, because sooner or later some server misses a message.
+
 **Interview angle:** if they take Redis off the table, a version row plus polling is the answer. Say how stale a server can get and how it recovers from a missed update.
 
 ### Replicated vs sharded services
