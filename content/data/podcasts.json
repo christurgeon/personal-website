@@ -627,10 +627,10 @@
     "categories": [
       "economics-finance"
     ],
-    "status": "hiatus",
+    "status": "active",
     "format": "interview",
     "start_year": 2018,
-    "note": "Corey Hoffstein's interviews with quant PMs. Highest-signal quant show; on hiatus, archive is gold.",
+    "note": "Corey Hoffstein's interviews with quant PMs. Highest-signal quant show; archive is gold.",
     "standout_episodes": [
       {
         "title": "Options, volatility, and the things we don't know we don't know (ARCHIVES S3E3)",
@@ -1529,7 +1529,7 @@
     ],
     "status": "active",
     "format": "interview",
-    "start_year": 2016,
+    "start_year": 2015,
     "note": "Tyler Cowen's hyper-prepared interviews. Highest ideas-per-minute of any interview show; guests range from physicists to novelists.",
     "standout_episodes": [
       {
@@ -2556,7 +2556,7 @@
     "categories": [
       "philosophy-ideas"
     ],
-    "status": "hiatus",
+    "status": "active",
     "format": "interview",
     "start_year": 2007,
     "note": "15-minute interviews with leading philosophers on one idea. The cleanest short-form philosophy.",
@@ -2976,7 +2976,7 @@
       "physics",
       "general-science"
     ],
-    "status": "active",
+    "status": "ended",
     "format": "interview",
     "start_year": 2007,
     "note": "Markus Voelter's multi-hour expert interviews on aerospace, physics and engineering. Recommended in 8 separate HN threads.",
@@ -3584,7 +3584,7 @@
     ],
     "status": "active",
     "format": "interview",
-    "start_year": 2020,
+    "start_year": 2018,
     "note": "Dean Curnutt with vol and rates practitioners on the price of risk. No stock picks.",
     "standout_episodes": [
       {
@@ -4128,7 +4128,7 @@
     ],
     "status": "active",
     "format": "interview",
-    "start_year": 2014,
+    "start_year": 2013,
     "note": "The best regular show on firmware, robotics and edge hardware.",
     "standout_episodes": [
       {
@@ -4746,9 +4746,9 @@
     "categories": [
       "history"
     ],
-    "status": "active",
+    "status": "ended",
     "format": "solo-lecture",
-    "start_year": 2014,
+    "start_year": 2012,
     "note": "Picks up where History of Rome ends. Patient and thorough.",
     "standout_episodes": [],
     "links": {

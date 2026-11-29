@@ -236,15 +236,15 @@ Read uncommitted allows nearly everything. Read committed stops dirty reads. Rep
 
 ### Indexes and their write cost
 
-An index is a separate structure, usually a B-tree, that lets the database find rows without scanning the table. It makes reads dramatically faster and makes every write slower, because each insert, update, or delete must also update every index on the table. Indexes also take disk and memory. That's why databases don't index everything automatically: the application developer knows the query patterns and chooses which columns are worth it.
+An index is a separate structure, usually a B-tree, that lets the database find rows without scanning the table. It makes reads dramatically faster and makes writes slower, because each insert, update, or delete may also have to update the indexes on the table. Indexes also take disk and memory. That's why databases don't index everything automatically: the application developer knows the query patterns and chooses which columns are worth it.
 
-Two details come up often. A composite index on `(a, b)` helps queries that filter on `a`, or on `a` and `b`, but generally not on `b` alone. That's the leftmost-prefix rule; some databases can "skip scan" around it when `a` has few distinct values. A covering index contains every column a query needs, so the database answers from the index without touching the table at all.
+Two details come up often. A composite index on `(a, b)` helps queries that filter on `a`, or on `a` and `b`, but generally not on `b` alone. That's the leftmost-prefix rule; some databases can "skip scan" around it when `a` has few distinct values. A covering index contains every column a query needs, so the database can answer from the index without touching the table at all.
 
 **Interview angle:** justify each index by a query, and mention what it costs writes.
 
 ### Replication: single-leader, multi-leader, leaderless
 
-With single-leader replication, one node takes all writes and streams changes to followers. The leader can serve reads too; followers serve reads to spread load. If a follower dies, reads shift elsewhere. If the leader dies, a follower is promoted. Replication is usually asynchronous, which keeps writes fast but introduces lag: a user writes, immediately reads from a follower, and doesn't see their own change. Routing a user's reads to the leader for a short while after they write is a common fix. Synchronous replication removes the lag and makes every write wait for the synchronous replicas, which is why many setups keep one follower synchronous and the rest asynchronous.
+With single-leader replication, one node takes all writes and streams changes to followers. The leader can serve reads too; followers serve reads to spread load. If a follower dies, reads shift elsewhere. If the leader dies, a follower is promoted. Replication is usually asynchronous, which keeps writes fast but introduces lag: a user writes, immediately reads from a follower, and doesn't see their own change. Routing a user's reads to the leader for a short while after they write is a common fix. Synchronous replication can remove the lag and makes every write wait for the synchronous replicas, which is why many setups keep one follower synchronous and the rest asynchronous.
 
 Multi-leader replication lets several nodes accept writes, typically one per region, so users write locally. The price is conflicts: two regions can change the same record at the same time. Resolution options are last-write-wins (simple and lossy), application-level merge logic, or data types built to merge (CRDTs).
 
@@ -706,7 +706,7 @@ The common record types:
 - **TXT:** arbitrary text, used for domain verification and email authentication
 - **NS:** the authoritative name servers for a zone
 
-DNS usually runs over UDP port 53, falls back to TCP when a response is too large for UDP, and always uses TCP for zone transfers. Classic DNS queries are plaintext, so anyone on the path can see and tamper with them. DNS over HTTPS (DoH) and DNS over TLS (DoT) encrypt the hop from your device to the recursive resolver; the resolver's own queries upstream usually stay in the clear.
+DNS usually runs over UDP port 53, falls back to TCP when a response is too large for UDP, and uses TCP for full zone transfers (AXFR). Classic DNS queries are plaintext, so anyone on the path can see and tamper with them. DNS over HTTPS (DoH) and DNS over TLS (DoT) encrypt the hop from your device to the recursive resolver; the resolver's own queries upstream usually stay in the clear.
 
 **Interview angle:** walk the resolution chain, and remember that TTLs make DNS changes slow to take effect.
 
