@@ -148,6 +148,16 @@ Operationally, hit rate is the number to optimize. Load test the system with and
 
 **Interview angle:** name the pattern (cache-aside), the TTL tradeoff, and stampede protection. If they ask you to build one, it's LRU with a hash map and a doubly linked list.
 
+### Local caches on a stateless tier
+
+Some data is small, read on nearly every request, and changes a few times a day: feature flags, config, permission tables. It's often cheapest to keep a copy in each web server's memory and skip the network hop to Redis. The problem is coherence. A write lands on one server, and the other N−1 keep serving the old copy. If a minute of staleness is acceptable, give the local copy a TTL and you're done.
+
+When it isn't, use the database as the coordinator. Keep a version number in a one-row table and increment it in the same transaction as every write to the cached data. Each server polls that row every second or so, with jitter, and reloads the dataset only when the number changes, building the new copy aside and swapping the reference in one step. The poll is a primary-key lookup, so it costs one cheap query per server per second. Read the version before the data. If a write slips in between, the worst case is one extra reload, while the reverse order can stamp old data with the new version and leave it there.
+
+For faster propagation on Postgres, `LISTEN`/`NOTIFY` tells every connected server the moment a write commits. A disconnected server misses those notifications, so keep the version poll as the backstop.
+
+**Interview angle:** if they take Redis off the table, a version row plus polling is the answer. Say how stale a server can get and how it recovers from a missed update.
+
 ### Replicated vs sharded services
 
 There are two ways to spread a service across machines. Replication runs identical copies behind a load balancer. It adds request throughput and survives the loss of any single copy, which makes it the natural shape for stateless services. Sharding splits the data so each machine owns a different slice. It adds capacity for state, and it's what you reach for when the data no longer fits on one machine.
