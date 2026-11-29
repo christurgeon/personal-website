@@ -109,11 +109,11 @@ The weak spot so far: the agent hits a permission prompt while you're out, and i
 claude --rc
 ```
 
-Or set `"remoteControlAtStartup": true` in `~/.claude/settings.json` to turn it on for every session. Install the Claude app on your phone, sign in with the same account, then run `/config` and enable **Push when actions required** (permission prompts and questions) and **Push when Claude decides** (usually a finished task). It needs a Pro, Max, Team, or Enterprise login; API keys don't work.
+Or set `"remoteControlAtStartup": true` in `~/.claude/settings.json` to turn it on for every session. Install the Claude app on your phone, sign in with the same account, then run `/config` and enable **Push when actions required** (permission prompts and questions) and **Push when Claude decides** (usually a finished task). It needs a Pro, Max, Ultra, Team, or Enterprise login; API keys don't work.
 
 The session connects out over HTTPS and opens no inbound ports, so it works fine behind the Tailscale lockdown. When the push arrives, you approve or answer right in the Claude app. It doesn't replace Termius: the app gives you the conversation, Termius gives you the shell.
 
-Two caveats. While Remote Control is connected, Anthropic stores the session transcript on its servers; execution stays on your box. And anyone who gets into your claude.ai account can now steer an agent with a shell on your server. On Pro or Max, turn on **Require trusted devices** in your account settings so only enrolled devices can drive it.
+Two caveats. While Remote Control is connected, Anthropic stores the session transcript on its servers; execution stays on your box. And anyone who gets into your claude.ai account can now steer an agent with a shell on your server. On Pro, Max, or Ultra, turn on **Require trusted devices** in your account settings so only enrolled devices can drive it.
 
 ---
 
