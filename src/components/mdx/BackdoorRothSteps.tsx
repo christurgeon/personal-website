@@ -1,14 +1,14 @@
 const steps = [
   {
     number: 1,
-    title: "Contribute $7,500 to a Traditional IRA",
-    description: "This contribution is non-deductible since your income exceeds the limit.",
+    title: "Contribute up to $7,500 to a Traditional IRA",
+    description: "The backdoor assumes you don't deduct this. Whether you could is a separate rule from the Roth income limit.",
   },
   {
     number: 2,
     title: "Convert the Traditional IRA to a Roth IRA",
     description:
-      "Move the funds into your Roth account. Since you already paid taxes on the contribution, there's little to no tax owed on conversion.",
+      "Move the funds into your Roth account. If you didn't deduct the contribution and have no other pre-tax IRA money, there's usually little to no tax owed on conversion.",
   },
   {
     number: 3,
@@ -17,8 +17,8 @@ const steps = [
   },
   {
     number: 4,
-    title: "Enjoy tax-free growth forever",
-    description: "Once in the Roth, your money grows and can be withdrawn in retirement completely tax-free.",
+    title: "Enjoy tax-free growth",
+    description: "Once in the Roth, your money can generally be withdrawn tax-free after you reach 59½ and meet the 5-year rule.",
   },
 ];
 

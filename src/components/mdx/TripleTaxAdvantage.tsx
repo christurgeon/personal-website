@@ -23,8 +23,8 @@ export default function TripleTaxAdvantage() {
         ))}
       </div>
       <div className="not-prose -mt-4 mb-6 text-center text-xs text-slate-500">
-        *For qualified medical expenses. After age 65, non-medical withdrawals are taxed as ordinary income (like a Traditional IRA) but with no
-        penalty.
+        *For qualified medical expenses you have after the HSA is established. After age 65, non-medical withdrawals are taxed as ordinary income
+        (like a Traditional IRA) but with no penalty.
       </div>
     </>
   );

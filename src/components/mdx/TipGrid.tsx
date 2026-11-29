@@ -4,11 +4,15 @@ const tips = [
     title: "Time applications to big expenses",
     text: "Furniture, flights, insurance premiums — hit the minimum spend naturally.",
   },
-  { icon: "\u{1F504}", title: "Never close cards", text: "Downgrade to no-fee versions. Closing hurts utilization ratio and average account age." },
+  {
+    icon: "\u{1F504}",
+    title: "Think twice before closing cards",
+    text: "Look at no-fee downgrades first. Closing a card can raise your utilization ratio and hurt your score.",
+  },
   {
     icon: "\u2708\uFE0F",
     title: "Transfer points, don't cash out",
-    text: "Point transfers to airline/hotel partners often yield 1.5–2x the value of cash redemption.",
+    text: "Transfers to airline/hotel partners can beat cash redemption, sometimes reaching 1.5–2 cents per point.",
   },
   { icon: "\u{1F4CA}", title: "Track everything", text: "Spreadsheet with open dates, bonus deadlines, annual fee dates, and downgrade windows." },
 ];

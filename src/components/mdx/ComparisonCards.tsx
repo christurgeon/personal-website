@@ -25,7 +25,7 @@ const variants: Record<string, { left: CardSide; right: CardSide }> = {
       items: [
         "Contributions are <strong>after-tax</strong>",
         "Grows tax-free",
-        "Withdrawals in retirement are <strong>completely tax-free</strong>",
+        "Qualified withdrawals are <strong>tax-free</strong> (generally at 59½ or older, after 5 years)",
         "Better if your tax rate is <strong>lower now</strong> than in retirement",
       ],
     },
@@ -35,7 +35,9 @@ const variants: Record<string, { left: CardSide; right: CardSide }> = {
       title: "Tax-Advantaged Accounts",
       subtitle: "Hold tax-inefficient assets here",
       color: "#ef4444",
-      items: ["Bonds, REITs, actively managed funds, high-dividend stocks — anything that generates income taxed at ordinary rates."],
+      items: [
+        "Bonds, REITs, actively managed funds, high-dividend stocks — things that can create more taxable income each year. Taxable bond interest is generally taxed at ordinary rates, but qualified dividends get capital gains rates.",
+      ],
     },
     right: {
       title: "Taxable Brokerage",

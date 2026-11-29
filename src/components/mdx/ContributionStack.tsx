@@ -2,7 +2,7 @@ const items = [
   {
     level: "P0",
     label: "401(k) → Employer Match",
-    desc: "Free money. 100% instant return.",
+    desc: "Free money once vested. Your return depends on the match.",
     color: "#ef4444",
     bg: "rgba(239,68,68,0.1)",
     border: "rgba(239,68,68,0.3)",
@@ -26,7 +26,7 @@ const items = [
   {
     level: "P3",
     label: "Backdoor Roth IRA ($7.5K)",
-    desc: "Bypass income limits. Tax-free growth forever.",
+    desc: "Bypass income limits. Tax-free growth and qualified withdrawals.",
     color: "#8b5cf6",
     bg: "rgba(139,92,246,0.1)",
     border: "rgba(139,92,246,0.3)",
