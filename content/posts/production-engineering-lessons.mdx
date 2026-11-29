@@ -54,10 +54,10 @@ Now that you know who you are and what you can do, the first technical goal is s
 Start by looking at the heaviest resource consumers. I typically reach for a combination of `ps` and `top`:
 
 ```bash
-ps -eo pid,ppid,cmd,%mem,%cpu --sort=-%cpu | head -20
+ps -eo pid,ppid,cmd,%mem,%cpu --sort=-%cpu | head -21
 ```
 
-This gives you the top 20 processes sorted by CPU usage. The "core application" is usually the long-running process consuming the most resources,
+This gives you the top 20 processes (plus the header) sorted by average CPU usage since each one started. For what's using CPU right now, check `top`. The "core application" is usually the long-running process consuming the most resources,
 often owned by a dedicated service account rather than root. However, this is not always the case...
 
 For a tree view, `pstree` is handy:
@@ -109,11 +109,12 @@ When CPU becomes the bottleneck, you need a systematic approach. I always start 
 
 ```bash
 $ uptime
-9:04pm up 268 day(s), 10:16, 2 users, load average: 7.76, 8.32, 8.60
+ 21:04:12 up 268 days, 10:16,  2 users,  load average: 7.76, 8.32, 8.60
 ```
 
 Those three numbers are the 1-minute, 5-minute, and 15-minute averages. If they're increasing, your problem is getting worse.
 If they're decreasing, you might have already missed the peak of the incident.
+Linux also counts tasks in uninterruptible sleep (state `D`, usually waiting on I/O), so a high load doesn't always mean the CPUs are busy.
 
 Next, I might run `vmstat` with a one-second interval to watch system-wide CPU utilization:
 
@@ -121,8 +122,8 @@ Next, I might run `vmstat` with a one-second interval to watch system-wide CPU u
 vmstat 1
 ```
 
-The key columns are `us` (user time), `sy` (system/kernel time), `id` (idle), and `wa` (waiting on I/O). When `us + sy` approaches 100%,
-you're likely experiencing scheduler latency. The `r` column shows runnable threads — a high number here means processes are queuing for CPU time.
+The key columns are `us` (user time), `sy` (system/kernel time), `id` (idle), and `wa` (idle with disk I/O outstanding). When `us + sy` approaches 100%,
+you're likely experiencing scheduler latency. The `r` column counts runnable tasks, both running and waiting for a CPU. If it stays well above your CPU count, tasks are queuing for CPU time.
 
 For more granular analysis, `mpstat` breaks things down per-CPU,
 helping you spot thread scalability problems where a single hot CPU indicates work that can't be parallelized effectively.
@@ -149,19 +150,19 @@ nc -4zv target-host.example.com 2049
 nc -6zv target-host.example.com 2049
 ```
 
-When you need to see all active connections, `ss` is preferred to the older `netstat`:
+When you need to see all TCP and UDP sockets, including active connections, `ss` is preferred to the older `netstat`:
 
 ```bash
-ss -tulnp
+ss -tuanp
 ```
 
-Or filter for a specific port:
+Or filter TCP sockets for a specific port, whether it's the local port (`sport`) or the remote one (`dport`):
 
 ```bash
-ss -ltnp 'sport = :2049'
+ss -tanp '( sport = :2049 or dport = :2049 )'
 ```
 
-Pay attention to the state of connections. Multiple `ESTABLISHED` connections to the same database port might indicate connection pooling issues or saturation. A large number of `TIME_WAIT` states could suggest connection churn.
+Pay attention to the state of connections. Multiple `ESTABLISHED` connections to the same database port are normal with a connection pool. Look for a count that keeps growing, or a total across all clients that's close to the database's connection limit. A large number of `TIME_WAIT` states could suggest connection churn.
 
 For real-time bandwidth monitoring between specific hosts, `iftop` shows you exactly which connections are consuming bandwidth.
 
@@ -193,7 +194,9 @@ free -m
 In a pinch, you can add temporary swap space, though this is a band-aid, not a solution:
 
 ```bash
-sudo fallocate -l 2G /swapfile
+# 2 GiB; swapon can reject fallocate files on some filesystems, so use dd
+# On Btrfs, the file also needs the nocow attribute
+sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
 sudo chmod 600 /swapfile
 sudo mkswap /swapfile
 sudo swapon /swapfile
@@ -211,13 +214,13 @@ df -h  # disk usage
 df -i  # inode usage
 ```
 
-But `df` is just an estimate. For accurate numbers, use `du`:
+`df` reports space for the whole filesystem. To see which files and directories are using it, use `du`:
 
 ```bash
 du -sh /var/*
 ```
 
-A classic scenario: you get an error about `/var` being full. Run `df` to confirm, then use `du` to drill down through subdirectories and find the culprit. For this particular case, maybe log files weren't rotated properly or accumulated too fast.
+A classic scenario: you get an error about `/var` being full. Run `df` to confirm, then use `du` to drill down through subdirectories and find the culprit. For this particular case, maybe log files weren't rotated properly or accumulated too fast. If `du` finds much less than `df` reports, a process may be holding deleted files open. Their space isn't freed until every process closes them, and `sudo lsof +L1` lists them.
 
 Understanding the difference between symbolic and hard links can save you from mistakes.
 Symbolic links point to filenames and can cross filesystem boundaries:
@@ -254,15 +257,17 @@ nfsstat -c  # client stats
 nfsstat -s  # server stats
 ```
 
-And don't forget `rpcinfo` to verify the RPC services are responding:
+For NFSv3, `rpcinfo` lists the RPC services registered with the server's rpcbind:
 
 ```bash
 rpcinfo -p nfs-server.example.com
 ```
 
+NFSv4 doesn't need rpcbind, so this can fail even when the NFSv4.1 mounts above work. For those, check port 2049 with `nc` as shown earlier.
+
 ## Process Debugging
 
-When a process misbehaves, you need to see what it's doing. For stack traces of all threads:
+When a process misbehaves, you need to see what it's doing. To see where each thread is inside the kernel, read its kernel stack as root:
 
 ```bash
 PID=2038
@@ -270,6 +275,12 @@ for tid in $(ls /proc/$PID/task); do
   echo "=== Thread $tid ==="
   cat /proc/$PID/task/$tid/stack
 done
+```
+
+These don't show your application's own functions. For user-space stacks, use `gdb`, but be careful in production because it pauses the process while attached:
+
+```bash
+sudo gdb -p $PID -batch -ex 'thread apply all bt'
 ```
 
 See what files a process has open:
@@ -304,18 +315,19 @@ taskset -c 0 ./my_application
 taskset -cp 0,1 1234
 ```
 
-For more sophisticated control, use cgroups to create exclusive CPU sets:
+To pin a whole systemd service, set the allowed CPUs on its cgroup (this needs cgroup v2):
 
 ```bash
-mkdir -p /sys/fs/cgroup/cpuset/my_app
-cd /sys/fs/cgroup/cpuset/my_app
-echo 2-3 > cpuset.cpus
-echo 0 > cpuset.mems
-echo 1234 > cgroup.procs
+# --runtime means the change only lasts until the next reboot
+sudo systemctl set-property --runtime my_app.service AllowedCPUs=2-3
+
+# Check which CPUs the running service actually got
+systemctl show my_app.service -p EffectiveCPUs
 ```
 
-Now only CPUs 2 and 3 can execute that process, and other tasks won't interfere.
-This is particularly valuable for latency-sensitive workloads like databases or real-time applications.
+If that shows `2-3`, the service can only run on CPUs 2 and 3. But this is affinity, not isolation: other tasks can still use those CPUs.
+To keep other cgroups off them, you need a valid cgroup v2 partition (see `cpuset.cpus.partition`).
+Pinning is particularly valuable for latency-sensitive workloads like databases or real-time applications.
 
 ## Some Useful Shortcuts
 
@@ -323,12 +335,17 @@ A few commands I use constantly that don't fit neatly into categories:
 
 Elevate to root and stay there:
 ```bash
-sudo sudo su
+sudo -i
 ```
 
-Delete all files except one specific file:
+Delete all files in the current directory except one (subdirectories are left alone):
 ```bash
-find . -type f ! -name "file_to_keep" -delete
+# Preview the list first; it includes hidden files
+# -name takes a shell pattern, so escape characters like *, ? and [ in the filename
+find . -maxdepth 1 -type f ! -name "file_to_keep" -print
+
+# If the list is right, delete them
+find . -maxdepth 1 -type f ! -name "file_to_keep" -delete
 ```
 
 Start the SSH agent if it's not running:
@@ -369,7 +386,9 @@ top      # press M to sort by memory usage
 sudo systemctl restart <service-name>
 
 # Add temporary swap (fast local SSD only)
-sudo fallocate -l 2G /swapfile
+# 2 GiB; swapon can reject fallocate files on some filesystems, so use dd
+# On Btrfs, the file also needs the nocow attribute
+sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
 sudo chmod 600 /swapfile
 sudo mkswap /swapfile
 sudo swapon /swapfile
@@ -384,7 +403,7 @@ sudo swapoff /swapfile && sudo rm /swapfile
 
 **Long-Term Fix:**
 - Diagnose memory leaks by sharing memory graphs with developers
-- For C++: provide core dumps for analysis with gdb/Valgrind
+- For C++: provide core dumps for analysis with gdb, and reproduce the leak by running the program under Valgrind
 - For Python: use `tracemalloc` in test environments
 - Implement cache size limits and TTL settings
 - Configure proper memory limits in container orchestration
@@ -412,12 +431,13 @@ top -o %MEM  # Press Shift+M to sort by memory
 ps aux --sort=-%mem | head
 
 # 4. Confirm memory is not being freed
-watch -n 2 'ps -o pid,cmd,%mem,%cpu --sort=-%mem | head'
-# Let this run for several minutes—if %MEM keeps increasing, you have a leak
+watch -n 2 'ps -eo pid,cmd,%mem,%cpu --sort=-%mem | head'
+# Let this run for several minutes—if your process's %MEM keeps increasing under steady load, suspect a leak
+# Caches and warm-up can look the same at first, so confirm with a profiler
 
 # 5. Check file descriptor leaks
 sudo lsof -p <PID> | wc -l
-# Run every 10-30 seconds—if count keeps rising, you have an FD leak
+# Run every 10-30 seconds—if count keeps rising under steady load, suspect an FD leak
 ```
 
 **For C/C++ Applications:**
@@ -461,13 +481,15 @@ When `ls` fails on a mount point, you need to understand what went wrong with th
 
 **Debugging Strategy:**
 
+For NFS, run steps 3 and 6 first. If the server isn't responding, skip steps 2 and 5, because they touch the mount and can hang.
+
 ```bash
 # 1. Check current mounts
 mount | grep /mnt/myshare
 # Or:
-findmnt /mnt/myshare
+findmnt -C /mnt/myshare  # -C skips resolving the path
 
-# 2. Verify mount point directory
+# 2. Verify mount point directory (can hang if the NFS server is down)
 ls -ld /mnt/myshare
 
 # 3. Check kernel logs
@@ -480,24 +502,32 @@ dmesg | tail -50
 # 4. Check syslog
 grep -i mount /var/log/syslog
 
-# 5. Check what's using the mount
-lsof +D /mnt/myshare
+# 5. Check what's using the mount (can hang if the NFS server is down)
+lsof /mnt/myshare
 
 # 6. Verify network connectivity (for NFS/CIFS)
 ping 192.168.1.10
 telnet 192.168.1.10 2049  # NFS port
 
 # 7. Use strace to debug mount syscalls
-strace -f mount -t nfs 192.168.1.10:/export /mnt/myshare
+# This attempts a real mount, so use an empty test directory and unmount it if it works
+# retry=0 stops after the first failure, but that attempt can still take a while
+mkdir -p /mnt/nfs-test
+strace -f mount -t nfs -o retry=0 192.168.1.10:/export /mnt/nfs-test
+umount /mnt/nfs-test
 ```
 
 **Common Failure Scenarios:**
 
 **Scenario: `ls /mnt/myshare` hangs**
-- Root cause: NFS server unreachable or hard mount hanging
-- Solution: Use soft mount with timeout
+- Root cause: NFS server unreachable. With a `hard` mount (the default), the client retries until the server responds
+- Solution: Restore the server or network path, and keep `hard` for data you care about
+- Tradeoff: A `soft` mount returns an error after `retrans` retries instead of waiting forever, but it can silently corrupt data. Only use it when a quick error matters more than data integrity, such as for read-only or disposable data
 ```bash
-mount -t nfs -o soft,timeo=2 192.168.1.10:/export /mnt/myshare
+# If it's already mounted, unmount it once the server is back; a remount usually can't change these NFS options
+# timeo is in tenths of a second (600 = 60 s) and the wait grows after each retry
+# A higher retrans may reduce the corruption risk, but errors take longer
+mount -t nfs -o ro,soft,proto=tcp,timeo=600,retrans=5 192.168.1.10:/export /mnt/myshare
 ```
 
 **Scenario: "mount: wrong fs type, bad option, bad superblock"**
@@ -505,6 +535,7 @@ mount -t nfs -o soft,timeo=2 192.168.1.10:/export /mnt/myshare
 # Debug:
 blkid /dev/sdb1
 file -s /dev/sdb1
+# Make sure it's unmounted first; repairing a mounted filesystem can corrupt it
 fsck /dev/sdb1
 ```
 
@@ -518,7 +549,8 @@ dmesg | grep -i error
 
 **Lazy Unmounts:**
 ```bash
-# Useful when mount point is busy
+# Last resort, mainly to avoid a hang at shutdown when a network share is unreachable
+# For network filesystems, plan to reboot soon; you won't be able to remount the share
 umount -l /mnt/myshare
 ```
 
@@ -555,9 +587,9 @@ nsenter -t <PID> -m
 
 **Inode** – Filesystem metadata structure; you can run out of inodes even with disk space available
 
-**JWT (JSON Web Token)** – Stateless authentication token with embedded timestamps
+**JWT (JSON Web Token)** – Compact, URL-safe format for passing claims between two parties; it can be signed, encrypted, or both, and timestamps like `exp` and `iat` are optional
 
-**Load Average** – Number of processes running or waiting; values above CPU core count indicate overload
+**Load Average** – Average number of tasks running, waiting for CPU, or in uninterruptible sleep (usually waiting on I/O); values above CPU core count can mean CPU overload or blocked I/O
 
 **Memory Leak** – When a process allocates memory but never releases it
 
@@ -567,7 +599,7 @@ nsenter -t <PID> -m
 
 **TTL (Time To Live)** – Duration before a cache entry or DNS record expires
 
-**%wa (I/O Wait)** – CPU time spent waiting for disk I/O; high values (≥10%) indicate disk bottlenecks
+**%wa (I/O Wait)** – Time CPUs were idle while disk I/O was outstanding; a rough hint, not proof of a disk bottleneck, so check device latency and queue size with `iostat -x`
 
 ### Critical Command Reference
 
