@@ -44,7 +44,7 @@ export default function WashSaleTimeline() {
         </div>
       </div>
       <div style={{ textAlign: "center", marginTop: "1rem", fontSize: "0.8rem", color: "#64748b" }}>
-        Buying a &ldquo;substantially identical&rdquo; security in this 61-day window disallows the loss.
+        Buying a &ldquo;substantially identical&rdquo; security in this 61-day window, even in an IRA, can disallow all or part of the loss.
       </div>
     </div>
   );

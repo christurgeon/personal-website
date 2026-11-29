@@ -2,32 +2,33 @@ const steps = [
   {
     number: 1,
     title: "Find your losing positions",
-    description: "Review your portfolio for investments trading below your purchase price.",
+    description: "Review your taxable accounts for investments trading below your cost basis.",
     color: "#ef4444",
   },
   {
     number: 2,
     title: "Sell to realize the losses",
-    description: "Selling locks in the loss on paper, which the IRS lets you use as a deduction.",
+    description: "Selling turns a paper loss into a realized one, which you can generally use on your tax return.",
     color: "#f59e0b",
   },
   {
     number: 3,
     title: "Offset your gains",
-    description: "Your realized losses cancel out capital gains from winning trades, reducing your tax bill.",
+    description: "Your realized losses cancel out capital gains from winning trades, which can reduce your tax bill.",
     color: "#3b82f6",
   },
   {
     number: 4,
     title: "Deduct up to $3K from income",
-    description: "If losses exceed gains, deduct up to $3,000 against ordinary income. The rest carries forward to future years.",
+    description:
+      "If losses exceed gains, deduct up to $3,000 ($1,500 if married filing separately) against ordinary income. The rest carries forward to future years.",
     color: "#8b5cf6",
   },
   {
     number: 5,
     title: "Reinvest in a similar fund",
     description:
-      "Buy a similar (but not identical) fund to stay invested. This keeps your portfolio allocation on track while avoiding the wash-sale rule.",
+      "Buy a similar (but not substantially identical) fund to stay invested. This helps keep your allocation on track and can lower your wash-sale risk.",
     color: "#10b981",
   },
 ];

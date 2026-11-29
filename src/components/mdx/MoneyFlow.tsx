@@ -48,7 +48,7 @@ export default function MoneyFlow() {
           >
             <strong>Roth IRA</strong>
             <br />
-            auto-transfer monthly
+            auto-transfer monthly, if eligible
           </div>
           <div
             className="rounded-xl px-3 py-3 text-center text-sm"
