@@ -1,0 +1,104 @@
+---
+title: "Agents Without a Babysitter"
+date: "2026-12-13"
+excerpt: "What changes when coding agents run unattended for a team: how they find work, what they can reach, what they're allowed to land, what they cost, and how to tell whether any of it helps."
+tags: ["ai", "agentic-coding", "engineering", "platform-engineering", "claude-code"]
+---
+
+[Vibe Coding with Guardrails](/blog/vibe-coding-with-guardrails) ends with a tool that runs the agent loop on one machine while I do something else. At work, I built the bigger version of that idea: an internal platform where agents run headless, in containers, on whatever harness and model suit the job, and pick up work without anyone opening a session.
+
+Once agents run without me, the thing in short supply isn't code. It's my attention. The research I cited in that post already points this way. When more than 700 firms adopted coding agents (in a working paper whose numbers are still moving), output went up, but the time from opening a pull request to merging it rose 49% and the share of PRs sent back for changes nearly doubled. So most of the work of running unattended agents is deciding what gets to interrupt a person, and when.
+
+That post was about one engineer and one agent. This one is about the setup around many of them. I can't name the platform or go into its internals, so I'll stay at the level of design choices and compare them with what other companies have published.
+
+---
+
+## The Layer Around the Harness
+
+Harnesses change every few months and models change more often than that, so I didn't want to bet on one. The platform starts a headless session in whichever harness fits the task (Claude Code, Codex, and a few others), and every model call goes through an internal model gateway. Skills and MCP servers install from a central library, the way you'd install a package. Each agent runs in its own container on a remote dev environment.
+
+Most of that layer is portable now. Claude Code, Codex, Gemini CLI, and OpenCode all read the [Agent Skills](https://agentskills.io) format, most of them read `AGENTS.md`, and every harness supports MCP, though each configures it differently. Hooks are the exception. Each harness has its own config file and its own set of events, which this [compatibility matrix](https://codylindley.github.io/ai-harness-engineering-compatibility-matrix/) lays out. That's why the piece I'm building now is a set of harness-agnostic hooks: write a rule once and have it apply no matter which harness runs the session.
+
+Stripe made the opposite bet. Its Minions [run on a fork](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents) of Block's goose and reach internal systems through Toolshed, which hosts more than 400 MCP tools. Spotify went agnostic, like I did: its background agent, Honk, sits behind a small CLI that lets it [switch between agents and LLMs](https://engineering.atspotify.com/2025/11/spotifys-background-coding-agent-part-1), and when it runs Claude Code, its checks go through the [stop hook](https://engineering.atspotify.com/2025/12/feedback-loops-background-coding-agents-part-3). Committing to one harness lets you go deep on it. Staying agnostic lets you switch when a better one ships. Either way, the result is an agent that does real work without a person at the keyboard: Stripe reports over a thousand merged PRs a week that are "completely minion-produced," and [Ramp says](https://modal.com/blog/how-ramp-built-a-full-context-background-coding-agent-on-modal) roughly half of the merged PRs in its frontend and backend repos are started by its agent, Inspect.
+
+---
+
+## Agents That Go Looking for Work
+
+The platform has two ways to start an agent. A **scheduled** agent runs a prompt on a schedule. A **triggered** agent has a small script that polls for a condition and starts an autonomous session only when the condition is true. The script is cheap. The model runs only when there's work to do.
+
+Usually the trigger is a label on a ticket:
+
+- A **review** agent picks up anything labeled for review.
+- A **design** agent writes a design doc with tradeoffs, using design skills and a knowledge base of the team's services.
+- A **small-work** agent takes small, well-scoped tickets and does them end to end.
+- A **triage** agent looks at alerts as they come in.
+- A **help-queue** agent reads the team's support queue and suggests replies for a person to send.
+
+A person spends a second of attention deciding a ticket is ready for an agent, and the agent does the rest.
+
+Anthropic's source control team [described something similar](https://www.anthropic.com/engineering/redesigning-source-control) in October: Slack channels where a Claude is "obsessively focused on the health of a single component." They call these Claudes "superfans," and they found the superfans "can detect subtle and novel issues that make these alerts seem one-dimensional by comparison." Their superfans watch a component. Most of mine watch a queue.
+
+GitHub sells a version of this too. [Agentic Workflows](https://github.github.com/gh-aw/) and [Copilot automations](https://docs.github.com/en/copilot/concepts/agents/cloud-agent/about-automations) both start agents on a schedule or on repository events. One of the automations' defaults is worth copying: they ignore events triggered by users who don't have write access to the repository. If a label starts an agent, then anyone who can add the label can start the agent.
+
+The other risk with agents that start themselves is that nobody stops them. Every agent on the platform has a maximum run time and a budget. When it hits either one, the platform pauses it and the harness sends me a warning. GitHub lets you set optional credit limits on automations, per run, per day, per week, and per month. An unattended agent with no limit keeps spending money and keeps opening PRs long after anyone remembers why it exists.
+
+---
+
+## What It Can Reach
+
+Everything from [the section on limiting reach](/blog/vibe-coding-with-guardrails#limit-what-the-agent-can-reach) applies here, with one addition: for a triggered agent, the input is untrusted by design. Tickets, alerts, and help-queue messages are written by other people and other systems, and the agent reads all of it as part of its prompt.
+
+Meta's [Agents Rule of Two](https://ai.meta.com/blog/practical-ai-agent-security/) is the clearest way I've found to think about this. Within one session, an agent should have no more than two of three properties: it processes untrustworthy inputs, it can access sensitive systems or private data, and it can change state or communicate externally. If it needs all three, Meta says it shouldn't run autonomously. The help-queue agent fits the rule. It reads messages anyone can write, and it has access to internal systems, so it drafts a reply and a person sends it.
+
+Some internal systems have no MCP server at all, so I built CLIs for the ones agents need most. There's a long-running argument about whether agents should use [CLIs or MCP](https://mariozechner.at/posts/2025-08-15-mcp-vs-cli/), and the most useful take I've read is that the real question is [eager versus lazy loading](https://www.pubnub.com/blog/mcp-vs-cli-context-window-cost-blocks-ai). An MCP server that dumps every tool definition into the context up front is expensive. A CLI costs nothing until the agent runs `--help`, and models already know how to use a shell and a pipe.
+
+---
+
+## What It Can Land
+
+When an agent opens a PR, it owns the PR until it's green. It works through the CI checks, the live tests, and the review comments, and it keeps iterating until everything passes. When a comment asks for something that would change the design a lot, or the agent needs a decision only I can make, it sends me a message. Every agent also has a standing path to message me if it gets stuck.
+
+Then people review it. Teammates read the PR, and their own review agents read it too, so review is a mix of humans and agents on both sides. They didn't watch the code get written, which is the property I [argued for](/blog/vibe-coding-with-guardrails#custom-subagents) in the guardrails post: they don't share the author's assumptions.
+
+The weak point is that the agent decides what's big enough to escalate. If it judges wrong, it makes a design change on its own, and the only thing that catches it is a human reading the PR. That's why human review stays even though everything before it is automated.
+
+Spotify put an extra gate before that point. Honk runs formatting, build, and test verifiers through the stop hook, and if one fails, the PR isn't opened. Then an LLM judge compares the diff with the original prompt. It "vetoes about a quarter" of sessions, and when it does, "the agent is able to course correct half the time." Stripe gives a minion "at most two rounds of CI" before it stops. My stop conditions are run time and budget, plus a platform-level retry when a session goes down. That's a different mechanism with the same goal: a stuck agent stops, and a person finds out.
+
+---
+
+## The Ledger
+
+Every agent has its own cost attribution, and every run leaves a trace of which tools the agent called. The traces are how I improve an agent: they show which tools it reaches for, which it ignores, and where it goes in circles.
+
+Most of the cost work comes down to three settings.
+
+**Reasoning effort.** I choose the effort level on purpose instead of leaving the default. A recent paper, [*What Effort Level Should I Choose?*](https://arxiv.org/abs/2610.34491), found that on easy tasks every level could solve, the highest effort cost "up to 42x as much as the lowest," and that higher effort "frequently fails on tasks that lower effort solved." Their best policy was to start at the lowest effort and escalate "only after a verified failure." One catch: according to Anthropic's [caching docs](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), changing the effort value can invalidate cached message blocks, so escalating mid-session can also cost you a cache rebuild.
+
+**Context.** Tool definitions are context, and they arrive before your first prompt. Claude Code's [tool search](https://code.claude.com/docs/en/agent-sdk/tool-search) defers MCP tool schemas until the agent asks for one. It's on by default now, but some setups turn it off: `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` keeps it off, and before v2.1.304 it was disabled behind a custom `ANTHROPIC_BASE_URL` gateway. If your models go through a gateway, check. Beyond that, I prune what each agent loads and keep its context small.
+
+**Cache lifetime.** A 5-minute cache write costs 1.25 times the base input price, a 1-hour write costs 2 times, and a read costs a tenth (less on some newer models). The lifetime counts from the start of the request, not the end of the response, so a long generation uses up part of it. An autonomous agent calls the model back to back, which keeps a 5-minute cache warm, so that's what most of mine use. The 1-hour cache is for work with pauses between five minutes and an hour, like a session waiting on a person.
+
+Because the agents read from and write to the same places (tickets, branches, PRs), one agent's output can become another agent's input. That turns a set of agents into a graph that covers more of the development cycle. It's also where multi-agent designs get expensive. Anthropic [measured](https://www.anthropic.com/engineering/multi-agent-research-system) its multi-agent research system at about 15 times the tokens of a chat, and noted that coding has "fewer truly parallelizable tasks than research." Cognition, which wrote the well-known *Don't Build Multi-Agents* post in 2025, [revisited it](https://cognition.com/blog/multi-agents-working) in April. Its conclusion: the setups that work are ones "where multiple agents contribute intelligence to a task while writes stay single-threaded." A handoff through tickets and PRs gives you that for free, since each step has one writer.
+
+---
+
+## Watching Instead of Evals
+
+I don't have an eval framework. I watch the agents: what they cost, how often their work lands, and what they do in the traces. When one does something wrong, I ask it to work out why and improve itself.
+
+That works, up to a point. Asking an agent to fix its own behavior has the same problem as the tests in the guardrails post, which would mean more if the agent hadn't also written them. And watching scales with my time, which is the resource this whole setup is supposed to protect.
+
+The good news is that the gap is smaller than the word "evals" suggests. Anthropic's [guide to agent evals](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) says teams put them off because they think they need hundreds of tasks, when "20-50 simple tasks drawn from real failures is a great start." Its conclusion comes down to one instruction: "Read the transcripts!" Reading traces is the first step, and the failures I already catch by watching are an eval set I haven't written down yet. The next step is to replay them before changing a skill, a prompt, or a model, and to track what each agent is worth (how many of its PRs merge, how many get reverted, how much review time they take) next to what it costs.
+
+---
+
+## Memory That Outlives the Session
+
+Some agents keep what they learn in vector databases, through MCP servers. The evidence on fancy memory is still unsettled. In 2025, Letta found that a plain agent with file tools [scored 74.0%](https://www.letta.com/blog/benchmarking-ai-agent-memory) on the LoCoMo memory benchmark, ahead of the 68.5% that Mem0 reported for its own memory layer, and Mem0 has since published a higher score of its own.
+
+What's settled is the problem from [Groom the Memory](/blog/vibe-coding-with-guardrails#groom-the-memory), and it gets worse when nobody's watching. A `CLAUDE.md` is a file you can read in five minutes. A vector store that agents write to around the clock isn't, and a stale fact in it keeps getting retrieved. There's a security angle too: memory written in one session is read in the next, so an instruction planted in a ticket can outlive the session that read it.
+
+---
+
+The guardrails post ended with a guess that most of its scaffolding would age badly. Some of it has. But a lot of it didn't go away. It moved out of habits I had to remember and into defaults the platform enforces, like the container every agent runs in and the checks it can't skip. What's left for me is the part no default covers, which is reading the messages that do get through and deciding what they deserve.
