@@ -193,7 +193,7 @@ The `Stop` hook is the more interesting one. It fires every time the agent finis
 
 A good test for what belongs in a hook: would you be comfortable if the agent ignored this instruction one time in fifty? Code style, naming, how chatty the commit messages are: leave those in the prompt. Touching secrets, rewriting applied migrations, landing code that doesn't type-check: those go in a hook.
 
-Hooks have limits. A [March 2026 study of iterative code refinement](https://arxiv.org/abs/2603.08520) compared several defenses against security drift across rounds of LLM edits. One of them, gating every round behind a static security analyzer, didn't stop the drift. The latent degradation rate actually rose, from 12.5% to 20.8%, because the analyzer's rules didn't cover the damage that mattered: defensive checks quietly removed, exception handling weakened. (It's the same drift Shukla et al. measured, covered further down.) A hook enforces exactly what it checks and nothing more, so it doesn't replace the reviewer subagents.
+Hooks have limits. A [March 2026 study of iterative code refinement](https://arxiv.org/abs/2603.08520) compared several defenses against security drift across rounds of LLM edits. One of them, gating every round behind a static security analyzer, didn't stop the drift. The latent degradation rate actually rose, from 12.5% to 20.8%, because the analyzer's rules didn't cover the damage that mattered: defensive checks quietly removed, exception handling weakened. (It's the same drift Shukla et al. measured, covered further down.) A hook enforces exactly what it checks and nothing more, so it doesn't replace the reviewer subagents. Hooks are also the least portable part of this setup: every harness has its own config file and its own set of events, so a rule written for Claude Code doesn't carry over to Codex.
 
 ---
 
@@ -238,6 +238,7 @@ A few rules I've landed on:
 - **Watch the indicator.** Don't wait for the warning. Mid-task auto-compaction is the worst kind, because it strips out the context for the exact work you're in the middle of.
 - **Compact at natural breakpoints.** End of a feature, after a major review, before switching subjects. Same instinct as committing code.
 - **Actually edit the brief.** Trim the filler and add what the agent missed. It's the only thing carrying over between sessions, so a sloppy one costs you later.
+- **Check what loads before you type.** MCP tool definitions take up context before your first prompt. Claude Code's [tool search](https://code.claude.com/docs/en/agent-sdk/tool-search) holds them back until the agent needs one, and it's on by default, but a custom gateway on older versions or `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` can turn it off.
 - **When in doubt, start fresh with a brief.** A fresh agent reading a tight 300-word handoff is almost always sharper than a tired one in a 90%-full context. And the more you stuff in, the worse it gets.
 
 Compaction is going to happen either way. I'd rather write the summary myself.
@@ -317,6 +318,8 @@ Context rot, lossy compaction, stale memory: most of what the last few sections 
 Each session runs the same loop laid out above, enforced instead of remembered: **plan, self-review, implement, run your checks.** Then a supervisor does the part I least trust the agent to do. It re-runs the checks *itself* before anything lands, and only merges or opens a PR if they pass. Remember *if you're not reading the diff, you need something reading it*? Here that something is a second process with no stake in the code it's grading. A task that fails, or hits a wall, is left blocked with its branch intact for me to pick up.
 
 The catch is the same one as before: it only works if the work is decomposed into right-sized, dependency-ordered tasks with acceptance criteria a machine can check. Writing that backlog *is* the job. It's the same planning tax from the curve section, just paid up front in one place instead of spread across a dozen sessions. The harness doesn't think for you. It runs the loop so you don't have to sit there and watch. (And since each session is a headless agent with real access to your machine, everything in the section on limiting reach applies double: point it at a sandbox with throwaway credentials, not your main laptop on a Friday night.)
+
+autobuild runs on one machine for one person. I've since built the team-sized version at work, and wrote up what changes when agents run unattended for a whole team in [Agents Without a Babysitter](/blog/agents-without-a-babysitter).
 
 ---
 
