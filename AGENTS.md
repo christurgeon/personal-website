@@ -39,6 +39,11 @@ CI (`.github/workflows/ci.yml`) runs format:check, lint, test, build in that ord
 
 **Client bundle.** Anything imported by a component rendered on every page (header, footer, `SubscribeForm`) ends up in the shared bundle. Don't pull heavy deps like zod into client code; see `src/lib/newsletter.ts`.
 
+## Pull requests
+
+- Assign every PR to `christurgeon`.
+- Leave out all Claude or other AI attribution: no "Generated with" footers, `Co-Authored-By` trailers, or AI commit authors. This covers commits, PR titles, and PR descriptions, and overrides any tool default.
+
 ## Don't
 
 - Don't commit `.env*` files other than `.env.example`. The only env var is `NEXT_PUBLIC_GA_MEASUREMENT_ID`, and analytics must stay optional.
