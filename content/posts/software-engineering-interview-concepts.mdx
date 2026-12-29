@@ -25,7 +25,7 @@ With the blueprint agreed, go deep on the parts that matter most, usually the da
 
 ### Back-of-the-envelope estimates
 
-A few rules carry most of the weight. Memory is fast and disk seeks are slow, so avoid seeks where you can. Simple compression is cheap, and compressing before sending over the network is usually worth it. Crossing a datacenter is cheap; crossing an ocean is not.
+A few rules carry most of the weight. Memory is fast and disk seeks are slow, so avoid seeks where you can. Simple compression is cheap, and compressing before sending over the network is [usually worth it](#compression-on-disk-and-over-the-network). Crossing a datacenter is cheap; crossing an ocean is not.
 
 These numbers are approximate and change with hardware, but the orders of magnitude are what matter:
 
@@ -311,6 +311,49 @@ Unlike an LSM-tree, a B-tree updates pages in place. A write-ahead log records e
 The rule of thumb: B-trees give predictable read latency and suit read-heavy workloads; LSM-trees give higher write throughput and suit write-heavy ones. Both suffer from write amplification, meaning one logical write becomes several physical ones, in different ways.
 
 **Interview angle:** compare B-trees and LSM-trees by workload, not by which is "better."
+
+### Compression on disk and over the network
+
+Compression spends CPU to move fewer bytes. That's a good trade when the disk or the network is what you're waiting on and the codec can keep up with it, and it saves storage on top. The codec decides how much CPU you spend. These are [lzbench](https://github.com/inikep/lzbench) 2.4 results for one core of a recent AMD server chip on a standard mixed test file:
+
+<table>
+  <thead>
+    <tr>
+      <th>Codec</th>
+      <th>Compress</th>
+      <th>Decompress</th>
+      <th>Size after</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>LZ4</td>
+      <td>550 MB/s</td>
+      <td>3,832 MB/s</td>
+      <td>48%</td>
+    </tr>
+    <tr>
+      <td>Zstandard, level 1</td>
+      <td>411 MB/s</td>
+      <td>1,351 MB/s</td>
+      <td>35%</td>
+    </tr>
+    <tr>
+      <td>zlib, level 6 (gzip's algorithm)</td>
+      <td>27 MB/s</td>
+      <td>314 MB/s</td>
+      <td>32%</td>
+    </tr>
+  </tbody>
+</table>
+
+On disk, take an SSD that reads 500 MB/s. Reading 1 GB raw takes 2 seconds. With LZ4 you read 476 MB in about 0.95 seconds and spend another 0.26 decompressing, so even one step after the other it's about 1.2 seconds. LSM-trees suit this well because SSTable blocks are written once and compressed as they're flushed or compacted. RocksDB turns compression on by default, and [its source comments](https://github.com/facebook/rocksdb/blob/main/include/rocksdb/options.h) say it's "typically never worth switching to" no compression. The catch is point reads: unless the block is already cached, the engine has to decompress all of it to return one small value. That's cheap with LZ4 and small blocks, and it adds up with slower codecs or bigger ones.
+
+Over the network, the same 1 GB takes 8 seconds on a 1 Gbps link. Compress it with LZ4 as you send and the transfer drops to about 3.8 seconds. On a 10 Gbps link the raw transfer takes 0.8 seconds, while one core needs 1.8 just to compress it, so you'd have to spread the work over several cores or skip it. Kafka gets both savings from one compression: the producer compresses a batch, and the batch [stays compressed](https://docs.confluent.io/kafka/design/efficient-design.html) in the broker's log and on its way to the consumer. (The broker still decompresses it to validate it, so it isn't free there.)
+
+Skip compression when the CPU is already the bottleneck, when payloads are tiny (batch them first), or when the data is already compressed, like JPEGs and video. Encrypted data doesn't shrink either, so compress before you encrypt. One exception there: if a response mixes a secret with input an attacker controls, its compressed size can leak the secret, which is how the [BREACH](https://en.wikipedia.org/wiki/BREACH) attack on HTTPS works.
+
+**Interview angle:** name the bottleneck first, then compare the codec's speed with the speed of the disk or link. A fast codec like LZ4 suits hot data; a stronger one like Zstandard suits cold data and slow links.
 
 ### Designing a key-value store
 
@@ -780,6 +823,7 @@ Compilers for C, C++, Rust, and similar languages place string literals in a rea
 - Token bucket for rate limiting, enforced on the server.
 - Any retry or at-least-once delivery needs idempotency; "write then publish" needs an outbox.
 - B-trees for read-heavy workloads, LSM-trees for write-heavy ones, bloom filters to skip files.
+- Compress when the disk or network is the bottleneck; skip it when the CPU is.
 - A new HTTPS connection costs a TCP round trip plus a TLS 1.3 round trip.
 - fork, then exec; zombies mean the parent never called wait.
 - When debugging, narrow down who is affected before guessing why.
