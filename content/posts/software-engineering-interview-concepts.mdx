@@ -308,9 +308,59 @@ B-trees are the other major storage engine family and the structure behind most 
 
 Unlike an LSM-tree, a B-tree updates pages in place. A write-ahead log records each change before the page is modified, so a crash mid-update can be repaired on restart.
 
-The rule of thumb: B-trees give predictable read latency and suit read-heavy workloads; LSM-trees give higher write throughput and suit write-heavy ones. Both suffer from write amplification, meaning one logical write becomes several physical ones, in different ways.
+**Interview angle:** know why the tree stays shallow. Pages hold hundreds of keys, so even a huge index is a few reads deep, and the top levels are usually already in memory.
 
-**Interview angle:** compare B-trees and LSM-trees by workload, not by which is "better."
+### B-trees vs LSM-trees
+
+The rule of thumb: B-trees give predictable read latency and suit read-heavy workloads; LSM-trees give higher write throughput and suit write-heavy ones. The reasons are worth knowing, because that's where the follow-ups go:
+
+<table>
+  <thead>
+    <tr>
+      <th></th>
+      <th>B-tree</th>
+      <th>LSM-tree</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Point reads</td>
+      <td>One path from root to leaf, so the cost is predictable</td>
+      <td>May check the memtable and several SSTables; bloom filters skip most of them</td>
+    </tr>
+    <tr>
+      <td>Range scans</td>
+      <td>Walk neighboring leaf pages in order</td>
+      <td>Merge results from every SSTable that overlaps the range; ordinary bloom filters don't help</td>
+    </tr>
+    <tr>
+      <td>Writes</td>
+      <td>Log the change, update the page in memory, then write whole pages back later, scattered across the disk</td>
+      <td>Log the change, buffer it in memory, then flush sorted files sequentially</td>
+    </tr>
+    <tr>
+      <td>Space</td>
+      <td>Page splits and deletes leave pages partly empty</td>
+      <td>Files are packed and compress well, but old versions sit there until compaction</td>
+    </tr>
+    <tr>
+      <td>Where it hurts</td>
+      <td>Random writes across an index too big for memory</td>
+      <td>Compaction falling behind, which slows reads and can stall writes</td>
+    </tr>
+    <tr>
+      <td>Examples</td>
+      <td>InnoDB tables, PostgreSQL's default indexes</td>
+      <td>RocksDB, Cassandra</td>
+    </tr>
+  </tbody>
+</table>
+
+Both suffer from write amplification, meaning one logical write becomes several physical ones. Both write to the log first. After that, a B-tree can rewrite an 8 KB page to change 100 bytes, while an LSM-tree writes the row once at flush and again each time compaction merges it into a new file. With small rows and random updates the LSM-tree usually writes less in total, but it depends on row size, data size, and compaction settings.
+
+Facebook measured both when it moved its main MySQL database from InnoDB to MyRocks, which is MySQL on top of RocksDB. In [the paper](https://www.vldb.org/pvldb/vol13/p3217-matsunobu.pdf), one replica set shrank from 2,187 GB to 824 GB, even though the InnoDB copy was already compressed, and it wrote about a quarter as many bytes per second. Range queries started out slower than InnoDB's, and it took a lot of tuning to get read latency back to comparable. For a longer treatment, read the storage chapter of [Designing Data-Intensive Applications](https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/).
+
+**Interview angle:** compare B-trees and LSM-trees by workload, not by which is "better." Ask about the read/write mix, whether the working set fits in memory, and how much the queries lean on range scans.
 
 ### Compression on disk and over the network
 
